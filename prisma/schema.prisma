@@ -8,15 +8,31 @@ datasource db {
 }
 
 model Resume {
-  id         String   @id @default(cuid())
-  title      String
-  templateKey String  @default("classic")
-  tags       String[] @default([])
-  data       Json
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(cuid())
+  title       String
+  templateKey String   @default("classic")
+  tags        String[] @default([])
+  data        Json
+  /// Set for CVs built from a profile; data then holds a resolved snapshot.
+  profileId   String?
+  composition Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
+  profile      Profile?      @relation(fields: [profileId], references: [id], onDelete: SetNull)
   coverLetters CoverLetter[]
+
+  @@index([profileId])
+}
+
+model Profile {
+  id        String   @id @default(cuid())
+  name      String
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  resumes Resume[]
 }
 
 model CoverLetter {
@@ -31,4 +47,13 @@ model CoverLetter {
   linkedResume Resume? @relation(fields: [linkedResumeId], references: [id], onDelete: SetNull)
 
   @@index([linkedResumeId])
+}
+
+/// A custom name/description for a built-in resume template (only renamed
+/// templates have a row; the code's registry supplies the defaults).
+model TemplateSetting {
+  key         String   @id
+  name        String
+  description String
+  updatedAt   DateTime @updatedAt
 }

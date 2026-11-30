@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
-import type { ResumeListItem } from '../../lib/documents'
+import type { ProfileListItem, ResumeListItem } from '../../lib/documents'
 import { filterResumesByQuery } from '../../lib/resumeSearch'
 import { IconButton } from '../shared/IconButton'
 import { CopyIcon, EditIcon, TrashIcon } from '../shared/icons'
+import { PageHeader } from '../shared/PageHeader'
+import { useTemplateInfo } from '../../lib/templateInfo'
 
 export function ResumeListPage() {
   const navigate = useNavigate()
@@ -14,6 +16,9 @@ export function ResumeListPage() {
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const { getTemplateName } = useTemplateInfo()
+  const [profiles, setProfiles] = useState<ProfileListItem[]>([])
+  const [newCvProfileId, setNewCvProfileId] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const filteredResumes = useMemo(
@@ -27,8 +32,13 @@ export function ResumeListPage() {
     async function loadResumes() {
       try {
         setIsLoading(true)
-        const nextResumes = await api.getResumes()
+        const [nextResumes, nextProfiles] = await Promise.all([
+          api.getResumes(),
+          api.getProfiles(),
+        ])
         if (!ignore) {
+          setProfiles(nextProfiles)
+          setNewCvProfileId((current) => current || nextProfiles[0]?.id || '')
           setResumes(
             nextResumes.map((resume) => ({
               ...resume,
@@ -60,7 +70,9 @@ export function ResumeListPage() {
   async function handleCreateResume() {
     try {
       setIsCreating(true)
-      const resume = await api.createResume()
+      const resume = await api.createResume(
+        newCvProfileId ? { profileId: newCvProfileId, templateKey: 'ats' } : {},
+      )
       navigate(`/resumes/${resume.id}/edit`)
     } catch (createError) {
       setError(
@@ -111,25 +123,36 @@ export function ResumeListPage() {
 
   return (
     <section className="page-panel">
-      <div className="page-panel-header">
-        <div>
-          <p className="eyebrow">Resumes</p>
-          <h2 className="page-title">Saved CVs</h2>
-          <p className="page-copy">
-            Start a new CV from your existing template and continue editing any
-            saved version.
-          </p>
+      <PageHeader
+        eyebrow="Resumes"
+        title="Saved CVs"
+        description="Build CVs from a profile, or keep standalone ones."
+        actions={
+          <div className="create-cv-controls">
+          <select
+            className="form-select"
+            aria-label="Build the new CV from"
+            value={newCvProfileId}
+            onChange={(event) => setNewCvProfileId(event.target.value)}
+          >
+            {profiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>
+                From profile: {profile.name}
+              </option>
+            ))}
+            <option value="">Blank standalone CV</option>
+          </select>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void handleCreateResume()}
+            disabled={isCreating}
+          >
+            {isCreating ? 'Creating...' : 'Create Resume'}
+          </button>
         </div>
-
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => void handleCreateResume()}
-          disabled={isCreating}
-        >
-          {isCreating ? 'Creating...' : 'Create Resume'}
-        </button>
-      </div>
+        }
+      />
 
       {error ? <div className="alert alert-danger">{error}</div> : null}
 
@@ -161,8 +184,13 @@ export function ResumeListPage() {
           {filteredResumes.map((resume) => (
             <article className="document-card" key={resume.id}>
               <div>
-                <p className="document-card-eyebrow">{resume.templateKey}</p>
+                <p className="document-card-eyebrow">
+                  {getTemplateName(resume.templateKey)}
+                </p>
                 <h3>{resume.title}</h3>
+                <p className="document-card-meta">
+                  {resume.profileName ? `From profile: ${resume.profileName}` : 'Standalone CV'}
+                </p>
                 {resume.tags.length > 0 ? (
                   <div className="document-tag-list">
                     {resume.tags.map((tag) => (

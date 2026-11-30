@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, getCoverLetterPdfUrl } from '../../lib/api'
 import {
   createCoverLetterFromResume,
@@ -14,6 +14,7 @@ import type {
 import { DocumentStyleEditor } from '../shared/DocumentStyleEditor'
 import { TagInputEditor } from '../shared/TagInputEditor'
 import { ClassicCoverLetterPreview } from '../../templates/classicCv/ClassicCoverLetterPreview'
+import { PageHeader } from '../shared/PageHeader'
 
 export function CoverLetterEditorPage() {
   const { id } = useParams()
@@ -168,17 +169,13 @@ export function CoverLetterEditorPage() {
 
   return (
     <section className="editor-page">
-      <div className="page-panel-header">
-        <div>
-          <p className="eyebrow">Cover Letter Editor</p>
-          <h2 className="page-title">{coverLetter.title}</h2>
-          <p className="page-copy">
-            Tailor a letter, optionally prefill sender details from a resume,
-            and export the result as a PDF.
-          </p>
-        </div>
-
-        <div className="toolbar-actions">
+      <PageHeader
+        backTo="/cover-letters"
+        backLabel="Back to cover letters"
+        eyebrow={<Link to="/cover-letters">Cover letters</Link>}
+        title={coverLetter.title}
+        actions={
+          <div className="toolbar-actions app-header-toolbar">
           <button
             type="button"
             className="btn btn-outline-secondary"
@@ -211,7 +208,8 @@ export function CoverLetterEditorPage() {
             {isDeleting ? 'Deleting...' : 'Delete'}
           </button>
         </div>
-      </div>
+        }
+      />
 
       {error ? <div className="alert alert-danger">{error}</div> : null}
       {status ? <div className="alert alert-success">{status}</div> : null}

@@ -1,6 +1,10 @@
 import type {
   CoverLetterListItem,
   CoverLetterRecord,
+  ProfileListItem,
+  ProfileRecord,
+  ResumeComposition,
+  TemplateInfo,
   ResumeListItem,
   ResumeRecord,
 } from './documents'
@@ -43,15 +47,21 @@ export const api = {
   getResume(id: string) {
     return request<ResumeRecord>(`/resumes/${id}`)
   },
-  createResume() {
-    return request<ResumeRecord>('/resumes', { method: 'POST' })
+  createResume(options: { profileId?: string; templateKey?: string } = {}) {
+    return request<ResumeRecord>('/resumes', {
+      method: 'POST',
+      body: JSON.stringify(options),
+    })
   },
   duplicateResume(id: string) {
     return request<ResumeRecord>(`/resumes/${id}/duplicate`, { method: 'POST' })
   },
   updateResume(
     id: string,
-    payload: Pick<ResumeRecord, 'title' | 'data' | 'templateKey' | 'tags'>,
+    payload: Pick<ResumeRecord, 'title' | 'templateKey' | 'tags'> & {
+      data?: ResumeRecord['data']
+      composition?: ResumeComposition
+    },
   ) {
     return request<ResumeRecord>(`/resumes/${id}`, {
       method: 'PUT',
@@ -60,6 +70,44 @@ export const api = {
   },
   deleteResume(id: string) {
     return request<void>(`/resumes/${id}`, { method: 'DELETE' })
+  },
+  getProfiles() {
+    return request<ProfileListItem[]>('/profiles')
+  },
+  getProfile(id: string) {
+    return request<ProfileRecord>(`/profiles/${id}`)
+  },
+  createProfile(
+    options: {
+      name?: string
+      personal?: Partial<Omit<ProfileRecord['data']['personal'], 'links'>>
+    } = {},
+  ) {
+    return request<ProfileRecord>('/profiles', {
+      method: 'POST',
+      body: JSON.stringify(options),
+    })
+  },
+  updateProfile(id: string, payload: Pick<ProfileRecord, 'name' | 'data'>) {
+    return request<ProfileRecord>(`/profiles/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+  deleteProfile(id: string) {
+    return request<void>(`/profiles/${id}`, { method: 'DELETE' })
+  },
+  getTemplates() {
+    return request<TemplateInfo[]>('/templates')
+  },
+  updateTemplate(key: string, payload: { name: string; description: string }) {
+    return request<TemplateInfo[]>(`/templates/${key}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+  resetTemplate(key: string) {
+    return request<TemplateInfo[]>(`/templates/${key}`, { method: 'DELETE' })
   },
   getCoverLetters() {
     return request<CoverLetterListItem[]>('/cover-letters')

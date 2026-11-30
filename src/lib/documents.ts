@@ -15,18 +15,37 @@ export type ResumeLink = {
 
 export type ResumeEntry = {
   id: string
+  /** Role for jobs; the name for projects and achievements. */
   title: string
+  /** Employer, for jobs. Kept apart from the role so templates can format both. */
+  company?: string
   subtitle?: string
   date: string
-  bullets: string[]
+  /** Rich text: paragraphs and "- " bullet lines (see richTextMarkup.ts). */
+  description: string
 }
 
-export type ResumeSkills = {
-  technical: string[]
-  soft: string[]
+/** Entry as stored before descriptions existed: a plain list of bullets. */
+export type ResumeEntryInput = Omit<ResumeEntry, 'description'> & {
+  description?: string
+  bullets?: string[]
 }
 
-export type DocumentFontKey = 'charter' | 'inter' | 'georgia' | 'garamond' | 'lato'
+export type ResumeSkillGroup = {
+  id: string
+  label: string
+  items: string[]
+}
+
+export type ResumeTemplateKey = 'classic' | 'ats'
+
+export type DocumentFontKey =
+  | 'charter'
+  | 'inter'
+  | 'georgia'
+  | 'garamond'
+  | 'lato'
+  | 'arial'
 
 export type DocumentPageSizeKey = 'a4' | 'letter'
 
@@ -88,9 +107,59 @@ export type ResumeData = {
   workExperience: ResumeEntry[]
   selectedProjects: ResumeEntry[]
   achievements: ResumeEntry[]
-  skills: ResumeSkills
+  skillGroups: ResumeSkillGroup[]
   tools: string[]
   education: ResumeEducation
+}
+
+/** Master record of everything about a person; CVs pick from it. */
+export type ProfileData = {
+  personal: ResumePersonalInfo
+  summary: string
+  workExperience: ResumeEntry[]
+  selectedProjects: ResumeEntry[]
+  achievements: ResumeEntry[]
+  skillGroups: ResumeSkillGroup[]
+  tools: string[]
+  education: ResumeEducation
+}
+
+export type ProfileRecord = {
+  id: string
+  name: string
+  data: ProfileData
+  createdAt: string
+  updatedAt: string
+}
+
+export type ProfileListItem = Pick<ProfileRecord, 'id' | 'name' | 'updatedAt'> & {
+  fullName: string
+  headline: string
+  experienceCount: number
+  projectCount: number
+  resumeCount: number
+}
+
+/** Profile list sections a CV can pick items from, in CV order. */
+export type ResumeSelectableSection =
+  | 'workExperience'
+  | 'selectedProjects'
+  | 'achievements'
+  | 'skillGroups'
+  | 'links'
+
+export type ResumeSelection = Record<ResumeSelectableSection, string[]>
+
+/** What a profile-linked CV stores: its picks, order, layout and overrides. */
+export type ResumeComposition = {
+  selection: ResumeSelection
+  /** null means "use the profile's value". */
+  headline: string | null
+  summary: string | null
+  styleSettings: DocumentStyleSettings
+  sectionOrder: ResumeSectionId[]
+  sectionTitles: ResumeSectionTitles
+  hiddenSections: ResumeSectionId[]
 }
 
 export type ResumeRecord = {
@@ -98,15 +167,20 @@ export type ResumeRecord = {
   title: string
   templateKey: string
   tags: string[]
+  /** For profile-linked CVs this is resolved from the profile on every read. */
   data: ResumeData
+  profileId: string | null
+  composition: ResumeComposition | null
   createdAt: string
   updatedAt: string
 }
 
 export type ResumeListItem = Pick<
   ResumeRecord,
-  'id' | 'title' | 'templateKey' | 'tags' | 'updatedAt'
->
+  'id' | 'title' | 'templateKey' | 'tags' | 'updatedAt' | 'profileId'
+> & {
+  profileName: string | null
+}
 
 export type CoverLetterData = {
   senderName: string
@@ -179,7 +253,7 @@ export const documentTypographyFieldOptions = [
   { key: 'headerText', label: 'Header text (headline & contact)' },
   { key: 'sectionTitle', label: 'Section headings' },
   { key: 'subheading', label: 'Subheadings (entry titles)' },
-  { key: 'body', label: 'Body text (summary & bullets)' },
+  { key: 'body', label: 'Body text (summary & descriptions)' },
   { key: 'tag', label: 'Tags (skills & tools)' },
 ] as const satisfies ReadonlyArray<{
   key: 'name' | 'headerText' | 'sectionTitle' | 'subheading' | 'body' | 'tag'
@@ -218,6 +292,7 @@ export const documentFontOptions: Array<{
   { id: 'georgia', label: 'Georgia Serif' },
   { id: 'garamond', label: 'Garamond Serif' },
   { id: 'lato', label: 'Lato Sans' },
+  { id: 'arial', label: 'Arial / Helvetica (ATS safe)' },
 ]
 
 export const documentPageSizeOptions: Array<{
@@ -236,6 +311,7 @@ export const documentFontStacks: Record<DocumentFontKey, string> = {
   georgia: 'Georgia, "Times New Roman", serif',
   garamond: '"EB Garamond", Garamond, "Times New Roman", serif',
   lato: 'Lato, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+  arial: 'Arial, "Liberation Sans", Helvetica, sans-serif',
 }
 
 export const documentFontStylesheets: Partial<Record<DocumentFontKey, string>> = {
@@ -262,4 +338,42 @@ export const documentPageDimensions: Record<
     height: 11,
     printName: 'Letter',
   },
+}
+
+/** "Role, Company" for jobs, or just the title for other entries. */
+export function formatEntryHeading(entry: Pick<ResumeEntry, 'title' | 'company'>) {
+  return [entry.title.trim(), entry.company?.trim()].filter(Boolean).join(', ')
+}
+
+/**
+ * Jobs saved before the company field existed often hold "Role, Company" in
+ * the title. Suggest the split when such a job is opened for editing.
+ */
+export function splitLegacyRoleCompany(entry: ResumeEntry): ResumeEntry {
+  if (entry.company?.trim()) {
+    return entry
+  }
+
+  const title = entry.title.trim()
+  if (title.endsWith(',')) {
+    // "Software Engineer," with the employer kept in the subtitle.
+    return { ...entry, title: title.slice(0, -1).trim() }
+  }
+
+  const comma = title.lastIndexOf(', ')
+  if (comma > 0) {
+    return { ...entry, title: title.slice(0, comma).trim(), company: title.slice(comma + 2).trim() }
+  }
+
+  return entry
+}
+
+/** A resume template as the user sees it: built-in key, editable name. */
+export type TemplateInfo = {
+  key: string
+  name: string
+  description: string
+  defaultName: string
+  defaultDescription: string
+  isCustomised: boolean
 }

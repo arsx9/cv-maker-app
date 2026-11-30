@@ -1,5 +1,9 @@
+import { bulletsToDescription } from './richTextMarkup'
 import type {
   CoverLetterData,
+  ResumeEntry,
+  ResumeEntryInput,
+  ResumeSkillGroup,
   DocumentStyleSettings,
   ResumeData,
   ResumeSectionId,
@@ -7,23 +11,37 @@ import type {
 } from './documents'
 import { defaultResumeSectionTitles, defaultDocumentTypography } from './documents'
 
-type PartialStyleSettings = Partial<
+export type PartialStyleSettings = Partial<
   Omit<DocumentStyleSettings, 'margins' | 'typography'>
 > & {
   margins?: Partial<DocumentStyleSettings['margins']>
   typography?: Partial<DocumentStyleSettings['typography']>
 }
 
+type LegacyResumeSkills = {
+  technical: string[] | string
+  soft: string[] | string
+}
+
 type ResumeDataInput = Omit<
   ResumeData,
-  'styleSettings' | 'skills' | 'tools' | 'sectionTitles'
+  | 'styleSettings'
+  | 'skillGroups'
+  | 'tools'
+  | 'sectionTitles'
+  | 'workExperience'
+  | 'selectedProjects'
+  | 'achievements'
 > & {
+  workExperience: ResumeEntryInput[]
+  selectedProjects: ResumeEntryInput[]
+  achievements: ResumeEntryInput[]
   styleSettings?: PartialStyleSettings
   sectionTitles?: Partial<ResumeSectionTitles>
-  skills: {
-    technical: string[] | string
-    soft: string[] | string
-  }
+  /** Current shape: labelled skill categories. */
+  skillGroups?: ResumeSkillGroup[]
+  /** Legacy shape (technical/soft), converted into skill groups on read. */
+  skills?: LegacyResumeSkills
   tools: string[] | string
 }
 
@@ -94,20 +112,20 @@ export const defaultResumeData: ResumeData = {
       title: 'Software Engineer,',
       subtitle: 'Carpediem Team',
       date: 'November 2024 - Present',
-      bullets: [
+      description: bulletsToDescription([
         'Develop and maintain real-time chat applications using Laravel, Bootstrap, and WebSockets for seamless messaging.',
         'Customize WordPress themes and plugins, including the Voxel theme and Social Chat plugin, to introduce user-specific profile visibility features.',
         'Optimize server performance and deploy applications on AWS EC2 using NGINX, ensuring reliability and high availability.',
         'Automate document handling in Laravel by integrating the JotForm API, enabling seamless document uploads and processing.',
         'Configure and manage cron jobs for scheduled tasks in Laravel, improving automation and data synchronization.',
-      ],
+      ]),
     },
     {
       id: 'work-2',
       title: 'Associate Software Engineer,',
       subtitle: 'Mizosoft official',
       date: 'December 2023 - November 2024',
-      bullets: [
+      description: bulletsToDescription([
         'Developed and maintained scalable web applications using the Laravel and Bootstrap frameworks.',
         'Designed and optimized RESTful APIs to facilitate efficient data exchange between the frontend and backend components.',
         'Implemented authentication and authorization systems employing JSON Web Tokens (JWT), OAuth, and social logins, including Google and Facebook.',
@@ -115,34 +133,34 @@ export const defaultResumeData: ResumeData = {
         'Developed role-based access control (RBAC) systems and advanced middleware solutions to improve security measures.',
         'Designed comprehensive API documentation to assist frontend developers and enable seamless third-party integrations.',
         'Operated in an Agile/Scrum environment, collaborating with cross-functional teams to ensure timely and efficient project delivery.',
-      ],
+      ]),
     },
     {
       id: 'work-3',
       title: 'Junior Software Engineer,',
       subtitle: 'Gamers Guild',
       date: 'January 2023 - December 2023',
-      bullets: [
+      description: bulletsToDescription([
         'Developed and maintained frontend interfaces utilizing HTML, CSS, JavaScript, and Bootstrap to create a responsive and dynamic Enterprise Resource Planning (ERP) system.',
         'Implemented modular and reusable components to improve user interface consistency and enhance system performance.',
         'Integrated Alpine.js to introduce interactive user interface elements, thereby elevating the overall user experience.',
         'Employed Git for version control, which facilitated effective collaboration and ensured the integrity of the codebase.',
         'Collaborated with senior developers and cross-functional teams to amplify the functionality of the ERP system and to ensure the automation of seamless workflows.',
-      ],
+      ]),
     },
     {
       id: 'work-4',
       title: 'Unity Developer,',
       subtitle: 'Game District',
       date: 'March 2021 - December 2022',
-      bullets: [
+      description: bulletsToDescription([
         'Developed 2D and 3D video games utilizing the Unity Engine.',
         'Implemented fundamental gameplay mechanics, user interfaces, and animations effectively.',
         'Optimized game performance to achieve smooth frame rates and minimize memory usage.',
         'Employed Level of Detail (LOD) techniques, texture compression, and graphical processing unit (GPU) optimizations.',
         'Composed clean, modular, and efficient C# scripts to facilitate game logic.',
         'Integrated third-party software development kits (SDKs) for advertising and analytics purposes.',
-      ],
+      ]),
     },
   ],
   selectedProjects: [
@@ -150,48 +168,48 @@ export const defaultResumeData: ResumeData = {
       id: 'project-1',
       title: 'COOZA.AI - AI-Powered chat Application',
       date: 'Bootstrap & Laravel',
-      bullets: [
+      description: bulletsToDescription([
         'Created cooza.ai, a Laravel application that leverages a Python AI API to provide precise, question-driven answers derived directly from uploaded video threads.',
         'Implemented secure user authentication and authorization for thread access.',
         'Implemented real-time updates and notifications for new answers and thread activity.',
         'Managed the storage and retrieval of video data and AI-generated responses using MySQL.',
-      ],
+      ]),
     },
     {
       id: 'project-2',
       title: 'Bluere.com - Rental system',
       date: 'Bootstrap & Laravel',
-      bullets: [
+      description: bulletsToDescription([
         'Developed and maintained a full-stack real estate platform (bluere.com) using Laravel and Bootstrap, enabling property listings, lead capture, and comprehensive admin management.',
         'Implemented key functionalities for a property rental and sales website, including user/admin listing management and lead generation, utilizing Laravel and MySQL.',
-      ],
+      ]),
     },
     {
       id: 'project-3',
       title: 'Voxel Theme - Wordpres Theme Modification',
       date: 'Wordpress',
-      bullets: [
+      description: bulletsToDescription([
         'Implemented a feature to allow users to toggle profile visibility per chat.',
         'Developed an AJAX-based solution for real-time updates without page reloads.',
-      ],
+      ]),
     },
     {
       id: 'project-4',
       title: 'mobilecarkeysreplacement.com - Car Key Replacement Service',
       date: 'Wordpress',
-      bullets: [
+      description: bulletsToDescription([
         'Build a WordPress-based service website for the replacement of car keys in mobile vehicles.',
         'Integrate booking functions and enhance SEO for better local search visibility.',
-      ],
+      ]),
     },
     {
       id: 'project-5',
       title: 'on7.com - Business Portfolio Website',
       date: 'Wordpress',
-      bullets: [
+      description: bulletsToDescription([
         'Develop a professional business portfolio website using WordPress.',
         'Incorporate dynamic sections for services, client testimonials, and case studies.',
-      ],
+      ]),
     },
   ],
   achievements: [
@@ -199,52 +217,55 @@ export const defaultResumeData: ResumeData = {
       id: 'achievement-1',
       title: 'COOZA.AI - AI-Powered chat Application',
       date: 'Bootstrap & Laravel',
-      bullets: [
+      description: bulletsToDescription([
         'Created cooza.ai, a Laravel application that leverages a Python AI API to provide precise, question-driven answers derived directly from uploaded video threads.',
         'Implemented secure user authentication and authorization for thread access.',
         'Implemented real-time updates and notifications for new answers and thread activity.',
         'Managed the storage and retrieval of video data and AI-generated responses using MySQL.',
-      ],
+      ]),
     },
     {
       id: 'achievement-2',
       title: 'Bluere.com - Rental system',
       date: 'Bootstrap & Laravel',
-      bullets: [
+      description: bulletsToDescription([
         'Developed and maintained a full-stack real estate platform (bluere.com) using Laravel and Bootstrap, enabling property listings, lead capture, and comprehensive admin management.',
         'Implemented key functionalities for a property rental and sales website, including user/admin listing management and lead generation, utilizing Laravel and MySQL.',
-      ],
+      ]),
     },
     {
       id: 'achievement-3',
       title: 'Voxel Theme - Wordpres Theme Modification',
       date: 'Wordpress',
-      bullets: [
+      description: bulletsToDescription([
         'Implemented a feature to allow users to toggle profile visibility per chat.',
         'Developed an AJAX-based solution for real-time updates without page reloads.',
-      ],
+      ]),
     },
     {
       id: 'achievement-4',
       title: 'mobilecarkeysreplacement.com - Car Key Replacement Service',
       date: 'Wordpress',
-      bullets: [
+      description: bulletsToDescription([
         'Build a WordPress-based service website for the replacement of car keys in mobile vehicles.',
         'Integrate booking functions and enhance SEO for better local search visibility.',
-      ],
+      ]),
     },
     {
       id: 'achievement-5',
       title: 'on7.com - Business Portfolio Website',
       date: 'Wordpress',
-      bullets: [
+      description: bulletsToDescription([
         'Develop a professional business portfolio website using WordPress.',
         'Incorporate dynamic sections for services, client testimonials, and case studies.',
-      ],
+      ]),
     },
   ],
-  skills: {
-    technical: [
+  skillGroups: [
+    {
+      id: 'skills-technical',
+      label: 'Technical skills',
+      items: [
       'HTML',
       'CSS',
       'Javascript',
@@ -259,14 +280,19 @@ export const defaultResumeData: ResumeData = {
       'MySql',
       'Postgresql',
     ],
-    soft: [
+    },
+    {
+      id: 'skills-soft',
+      label: 'Soft skills',
+      items: [
       'Problem-solving',
       'Analytical Thinking',
       'Team Collaboration',
       'Adaptability',
       'Time Management',
     ],
-  },
+    },
+  ],
   tools: [
     'HTML',
     'CSS',
@@ -424,13 +450,15 @@ export function normalizeSectionTitles(
 }
 
 export function normalizeResumeData(input: ResumeDataInput): ResumeData {
+  const { skills: legacySkills, skillGroups, ...rest } = input
+
   return {
-    ...input,
+    ...rest,
     sectionTitles: normalizeSectionTitles(input.sectionTitles),
-    skills: {
-      technical: normalizeStringList(input.skills.technical),
-      soft: normalizeStringList(input.skills.soft),
-    },
+    skillGroups: normalizeSkillGroups(skillGroups, legacySkills),
+    workExperience: normalizeEntries(input.workExperience),
+    selectedProjects: normalizeEntries(input.selectedProjects),
+    achievements: normalizeEntries(input.achievements),
     tools: normalizeStringList(input.tools),
     styleSettings: normalizeStyleSettings(
       input.styleSettings,
@@ -449,6 +477,44 @@ export function normalizeCoverLetterData(
       defaultCoverLetterStyleSettings,
     ),
   }
+}
+
+/** Entries always carry a description; old bullet arrays become a list. */
+export function normalizeEntries(entries: ResumeEntryInput[] | undefined): ResumeEntry[] {
+  return (entries ?? []).map(({ bullets, description, ...entry }) => ({
+    ...entry,
+    description: description ?? bulletsToDescription(bullets ?? []),
+  }))
+}
+
+export function normalizeSkillGroups(
+  groups: ResumeSkillGroup[] | undefined,
+  legacySkills: LegacyResumeSkills | undefined,
+): ResumeSkillGroup[] {
+  if (Array.isArray(groups)) {
+    return groups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      items: normalizeStringList(group.items),
+    }))
+  }
+
+  if (!legacySkills) {
+    return []
+  }
+
+  return [
+    {
+      id: 'skills-technical',
+      label: 'Technical skills',
+      items: normalizeStringList(legacySkills.technical),
+    },
+    {
+      id: 'skills-soft',
+      label: 'Soft skills',
+      items: normalizeStringList(legacySkills.soft),
+    },
+  ].filter((group) => group.items.length > 0)
 }
 
 function normalizeStringList(input: string[] | string | undefined): string[] {

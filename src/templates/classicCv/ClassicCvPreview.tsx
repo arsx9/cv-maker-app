@@ -6,6 +6,7 @@ import {
   getDocumentFontStylesheet,
 } from '../../lib/documents'
 import type { ResumeData, ResumeEntry, ResumeSectionId } from '../../lib/documents'
+import { RichTextBlock } from '../../lib/richText'
 
 export const classicCvStyles = `
 :root {
@@ -117,7 +118,8 @@ export const classicCvStyles = `
 }
 
 .classic-cv-page .summary,
-.classic-cv-page .bullets li {
+.classic-cv-page .entry-body p,
+.classic-cv-page .entry-body li {
   font-size: var(--body-font-size, 10pt);
   font-weight: var(--body-font-weight, 400);
   text-align: justify;
@@ -128,6 +130,21 @@ export const classicCvStyles = `
 .classic-cv-page .summary,
 .classic-cv-page .skill-line {
   margin-top: 2pt;
+}
+
+.classic-cv-page .summary p {
+  margin: 0;
+}
+
+.classic-cv-page .summary p + p,
+.classic-cv-page .summary p + ul,
+.classic-cv-page .summary ul + p {
+  margin-top: 4pt;
+}
+
+.classic-cv-page .summary ul {
+  margin: 2pt 0 0;
+  padding-left: 0.2in;
 }
 
 .classic-cv-page .tag-section {
@@ -194,6 +211,12 @@ export const classicCvStyles = `
   font-weight: var(--subheading-font-weight, 700);
 }
 
+.classic-cv-page .entry-subtitle {
+  margin: 1pt 0 0;
+  font-style: italic;
+  font-size: calc(var(--body-font-size, 10pt) * 0.95);
+}
+
 .classic-cv-page .company {
   font-size: calc(var(--subheading-font-size, 10pt) * 0.95);
 }
@@ -203,14 +226,18 @@ export const classicCvStyles = `
   white-space: nowrap;
 }
 
-.classic-cv-page .bullets {
+.classic-cv-page .entry-body ul {
   list-style: disc;
   padding-left: 0.2in;
   margin-top: 2pt;
 }
 
-.classic-cv-page .bullets li {
+.classic-cv-page .entry-body li {
   margin-bottom: 1pt;
+}
+
+.classic-cv-page .entry-body p {
+  margin: 2pt 0 0;
 }
 
 .classic-cv-page .education-row {
@@ -271,15 +298,19 @@ function renderEntry(entry: ResumeEntry) {
       <div className="entry-header">
         <span>
           <strong>{entry.title}</strong>{' '}
-          {entry.subtitle ? <span className="company">{entry.subtitle}</span> : null}
+          {entry.company ? (
+            <span className="company">{entry.company}</span>
+          ) : entry.subtitle ? (
+            // Older entries kept the employer in the subtitle.
+            <span className="company">{entry.subtitle}</span>
+          ) : null}
         </span>
         <span className="date">{entry.date}</span>
       </div>
-      <ul className="bullets">
-        {entry.bullets.map((bullet, index) => (
-          <li key={`${entry.id}-${index}`}>{bullet}</li>
-        ))}
-      </ul>
+      {entry.company && entry.subtitle ? <p className="entry-subtitle">{entry.subtitle}</p> : null}
+      {entry.description.trim() ? (
+        <RichTextBlock className="entry-body" text={entry.description} />
+      ) : null}
     </div>
   )
 }
@@ -307,7 +338,7 @@ export function ClassicCvPreview({
     summary: (
       <section className="cv-section" key="summary">
         <h2 className="section-title">{resume.sectionTitles.summary}</h2>
-        <p className="summary">{resume.summary}</p>
+        <RichTextBlock className="summary" text={resume.summary} />
       </section>
     ),
     workExperience: (
@@ -332,22 +363,16 @@ export function ClassicCvPreview({
       <section className="cv-section" key="skills">
         <h2 className="section-title">{resume.sectionTitles.skills}</h2>
         <div className="tag-section">
-          <div className="tag-line">
-            <strong>Technical skills:</strong>
-            {resume.skills.technical.map((skill) => (
-              <span className="tag-pill" key={skill}>
-                {skill}
-              </span>
-            ))}
-          </div>
-          <div className="tag-line">
-            <strong>Soft skills:</strong>
-            {resume.skills.soft.map((skill) => (
-              <span className="tag-pill" key={skill}>
-                {skill}
-              </span>
-            ))}
-          </div>
+          {resume.skillGroups.map((group) => (
+            <div className="tag-line" key={group.id}>
+              {group.label ? <strong>{group.label}:</strong> : null}
+              {group.items.map((skill) => (
+                <span className="tag-pill" key={skill}>
+                  {skill}
+                </span>
+              ))}
+            </div>
+          ))}
         </div>
       </section>
     ),

@@ -22,13 +22,23 @@ import {
 import type {
   CoverLetterData,
   DocumentStyleSettings,
+  ProfileData,
+  ResumeComposition,
   ResumeData,
 } from '../../src/lib/documents'
 import { ClassicCoverLetterPreview, classicCoverLetterStyles } from '../../src/templates/classicCv/ClassicCoverLetterPreview'
 import {
-  ClassicCvPreview,
-  classicCvStyles,
-} from '../../src/templates/classicCv/ClassicCvPreview'
+  getResumeTemplate,
+  resumeTemplateKeys,
+  resumeTemplates,
+} from '../../src/templates/registry'
+import {
+  createCompositionFromProfile,
+  createEmptyProfileData,
+  normalizeComposition,
+  normalizeProfileData,
+  resolveResumeData,
+} from '../../src/lib/profiles'
 
 const prisma = new PrismaClient()
 const app = express()
@@ -43,9 +53,24 @@ const linkSchema = z.object({
 const resumeEntrySchema = z.object({
   id: z.string().min(1),
   title: z.string(),
+  company: z.string().optional(),
   subtitle: z.string().optional(),
   date: z.string(),
-  bullets: z.array(z.string()),
+  description: z.string().optional(),
+  // Legacy: entries saved before descriptions existed.
+  bullets: z.array(z.string()).optional(),
+})
+
+const skillGroupSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  items: z.array(z.string()),
+})
+
+const educationSchema = z.object({
+  degree: z.string(),
+  institution: z.string(),
+  date: z.string(),
 })
 
 const documentTypographySchema = z
@@ -67,7 +92,7 @@ const documentTypographySchema = z
 
 const documentStyleSettingsSchema = z.object({
   accentColor: z.string(),
-  fontFamily: z.enum(['charter', 'inter', 'georgia', 'garamond', 'lato']),
+  fontFamily: z.enum(['charter', 'inter', 'georgia', 'garamond', 'lato', 'arial']),
   pageSize: z.enum(['a4', 'letter']),
   gutter: z.number(),
   margins: z.object({
@@ -118,17 +143,85 @@ const resumeDataSchema = z.object({
   workExperience: z.array(resumeEntrySchema),
   selectedProjects: z.array(resumeEntrySchema),
   achievements: z.array(resumeEntrySchema),
-  skills: z.object({
-    technical: z.union([z.string(), z.array(z.string())]),
-    soft: z.union([z.string(), z.array(z.string())]),
-  }),
+  skillGroups: z.array(skillGroupSchema).optional(),
+  // Legacy shape, still accepted so older saved resumes keep loading.
+  skills: z
+    .object({
+      technical: z.union([z.string(), z.array(z.string())]),
+      soft: z.union([z.string(), z.array(z.string())]),
+    })
+    .optional(),
   tools: z.union([z.string(), z.array(z.string())]),
-  education: z.object({
-    degree: z.string(),
-    institution: z.string(),
-    date: z.string(),
-  }),
+  education: educationSchema,
 })
+
+const profileDataSchema = z.object({
+  personal: z.object({
+    fullName: z.string(),
+    headline: z.string(),
+    location: z.string(),
+    phone: z.string(),
+    email: z.string(),
+    links: z.array(linkSchema),
+  }),
+  summary: z.string(),
+  workExperience: z.array(resumeEntrySchema),
+  selectedProjects: z.array(resumeEntrySchema),
+  achievements: z.array(resumeEntrySchema),
+  skillGroups: z.array(skillGroupSchema),
+  tools: z.array(z.string()),
+  education: educationSchema,
+})
+
+const idListSchema = z.array(z.string())
+
+const compositionSchema = z.object({
+  selection: z.object({
+    workExperience: idListSchema,
+    selectedProjects: idListSchema,
+    achievements: idListSchema,
+    skillGroups: idListSchema,
+    links: idListSchema,
+  }),
+  headline: z.string().nullable(),
+  summary: z.string().nullable(),
+  styleSettings: documentStyleSettingsSchema,
+  sectionOrder: z.array(resumeSectionIdSchema),
+  sectionTitles: resumeSectionTitlesSchema,
+  hiddenSections: z.array(resumeSectionIdSchema),
+})
+
+const profileUpdateSchema = z.object({
+  name: z.string().min(1),
+  data: profileDataSchema,
+})
+
+const profileCreateSchema = z
+  .object({
+    name: z.string().optional(),
+    personal: z
+      .object({
+        fullName: z.string().optional(),
+        headline: z.string().optional(),
+        location: z.string().optional(),
+        phone: z.string().optional(),
+        email: z.string().optional(),
+      })
+      .optional(),
+  })
+  .optional()
+
+const templateUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(240),
+})
+
+const resumeCreateSchema = z
+  .object({
+    profileId: z.string().min(1).optional(),
+    templateKey: z.string().optional(),
+  })
+  .optional()
 
 const coverLetterDataSchema = z.object({
   senderName: z.string(),
@@ -151,9 +244,15 @@ const coverLetterDataSchema = z.object({
 
 const resumeUpdateSchema = z.object({
   title: z.string().min(1),
-  templateKey: z.string().min(1),
+  templateKey: z
+    .string()
+    .refine((key) => (resumeTemplateKeys as string[]).includes(key), {
+      message: 'Unknown resume template.',
+    }),
   tags: z.array(z.string()),
-  data: resumeDataSchema,
+  // Standalone CVs send data; profile-linked CVs send composition.
+  data: resumeDataSchema.optional(),
+  composition: compositionSchema.optional(),
 })
 
 const coverLetterUpdateSchema = z.object({
@@ -176,6 +275,7 @@ app.get('/api/resumes', async (_request, response, next) => {
   try {
     let resumes = await prisma.resume.findMany({
       orderBy: { updatedAt: 'desc' },
+      include: { profile: { select: { name: true } } },
     })
 
     if (resumes.length === 0) {
@@ -185,6 +285,7 @@ app.get('/api/resumes', async (_request, response, next) => {
           templateKey: 'classic',
           data: structuredClone(defaultResumeData),
         },
+        include: { profile: { select: { name: true } } },
       })
 
       resumes = [seededResume]
@@ -196,6 +297,8 @@ app.get('/api/resumes', async (_request, response, next) => {
         title: resume.title,
         templateKey: resume.templateKey,
         tags: normalizeResumeTags(resume.tags),
+        profileId: resume.profileId,
+        profileName: resume.profile?.name ?? null,
         updatedAt: resume.updatedAt.toISOString(),
       })),
     )
@@ -204,14 +307,46 @@ app.get('/api/resumes', async (_request, response, next) => {
   }
 })
 
-app.post('/api/resumes', async (_request, response, next) => {
+app.post('/api/resumes', async (request, response, next) => {
   try {
+    const payload = resumeCreateSchema.parse(request.body)
+    const template = getResumeTemplate(payload?.templateKey)
+
+    if (payload?.profileId) {
+      const profile = await prisma.profile.findUnique({
+        where: { id: payload.profileId },
+      })
+
+      if (!profile) {
+        throw createNotFound('Profile not found.')
+      }
+
+      const profileData = normalizeProfileData(profileDataSchema.parse(profile.data))
+      const composition = createCompositionFromProfile(profileData, {
+        styleSettings: template.recommendedStyle,
+      })
+      const resume = await prisma.resume.create({
+        data: {
+          title: `${profile.name} CV`,
+          templateKey: template.key,
+          profileId: profile.id,
+          composition,
+          data: resolveResumeData(profileData, composition),
+        },
+        include: { profile: true },
+      })
+
+      response.status(201).json(serializeResume(resume))
+      return
+    }
+
     const resume = await prisma.resume.create({
       data: {
         title: `${defaultResumeData.personal.fullName} Resume`,
-        templateKey: 'classic',
+        templateKey: template.key,
         data: structuredClone(defaultResumeData),
       },
+      include: { profile: true },
     })
 
     response.status(201).json(serializeResume(resume))
@@ -224,6 +359,7 @@ app.get('/api/resumes/:id', async (request, response, next) => {
   try {
     const resume = await prisma.resume.findUnique({
       where: { id: request.params.id },
+      include: { profile: true },
     })
 
     if (!resume) {
@@ -240,6 +376,7 @@ app.post('/api/resumes/:id/duplicate', async (request, response, next) => {
   try {
     const source = await prisma.resume.findUnique({
       where: { id: request.params.id },
+      include: { profile: true },
     })
 
     if (!source) {
@@ -251,10 +388,11 @@ app.post('/api/resumes/:id/duplicate', async (request, response, next) => {
         title: `${source.title} (Copy)`,
         templateKey: source.templateKey,
         tags: normalizeResumeTags(source.tags),
-        data: structuredClone(
-          normalizeResumeData(resumeDataSchema.parse(source.data)),
-        ),
+        profileId: source.profileId,
+        composition: source.composition ?? Prisma.DbNull,
+        data: structuredClone(resolveResume(source).data),
       },
+      include: { profile: true },
     })
 
     response.status(201).json(serializeResume(resume))
@@ -266,14 +404,47 @@ app.post('/api/resumes/:id/duplicate', async (request, response, next) => {
 app.put('/api/resumes/:id', async (request, response, next) => {
   try {
     const payload = resumeUpdateSchema.parse(request.body)
+    const existing = await prisma.resume.findUnique({
+      where: { id: request.params.id },
+      include: { profile: true },
+    })
+
+    if (!existing) {
+      throw createNotFound('Resume not found.')
+    }
+
+    let content: { data: ResumeData; composition?: ResumeComposition }
+
+    if (existing.profile) {
+      if (!payload.composition) {
+        throw createBadRequest('This CV is built from a profile; send its composition.')
+      }
+
+      const composition = normalizeComposition(payload.composition)
+      content = {
+        composition,
+        data: resolveResumeData(
+          normalizeProfileData(profileDataSchema.parse(existing.profile.data)),
+          composition,
+        ),
+      }
+    } else {
+      if (!payload.data) {
+        throw createBadRequest('Resume data is required.')
+      }
+
+      content = { data: normalizeResumeData(payload.data) }
+    }
+
     const resume = await prisma.resume.update({
       where: { id: request.params.id },
       data: {
         title: payload.title,
         templateKey: payload.templateKey,
         tags: normalizeResumeTags(payload.tags),
-        data: normalizeResumeData(payload.data),
+        ...content,
       },
+      include: { profile: true },
     })
 
     response.json(serializeResume(resume))
@@ -298,18 +469,20 @@ app.get('/api/resumes/:id/pdf', async (request, response, next) => {
   try {
     const resume = await prisma.resume.findUnique({
       where: { id: request.params.id },
+      include: { profile: true },
     })
 
     if (!resume) {
       throw createNotFound('Resume not found.')
     }
 
-    const resumeData = normalizeResumeData(resumeDataSchema.parse(resume.data))
+    const resumeData = resolveResume(resume).data
+    const template = getResumeTemplate(resume.templateKey)
     const pdf = await renderPdf(
       buildDocumentHtml(
         `${resume.title}.pdf`,
-        classicCvStyles,
-        <ClassicCvPreview resume={resumeData} />,
+        template.styles,
+        <template.Preview resume={resumeData} />,
         resumeData.styleSettings,
       ),
     )
@@ -445,6 +618,7 @@ app.post('/api/cover-letters/from-resume/:resumeId', async (request, response, n
   try {
     const resume = await prisma.resume.findUnique({
       where: { id: request.params.resumeId },
+      include: { profile: true },
     })
 
     if (!resume) {
@@ -455,9 +629,7 @@ app.post('/api/cover-letters/from-resume/:resumeId', async (request, response, n
       data: {
         title: `${resume.title} Cover Letter`,
         linkedResumeId: resume.id,
-        data: createCoverLetterFromResume(
-          normalizeResumeData(resumeDataSchema.parse(resume.data)),
-        ),
+        data: createCoverLetterFromResume(resolveResume(resume).data),
       },
     })
 
@@ -466,6 +638,173 @@ app.post('/api/cover-letters/from-resume/:resumeId', async (request, response, n
     next(error)
   }
 })
+
+app.get('/api/profiles', async (_request, response, next) => {
+  try {
+    const profiles = await prisma.profile.findMany({
+      orderBy: { updatedAt: 'desc' },
+      include: { _count: { select: { resumes: true } } },
+    })
+
+    response.json(
+      profiles.map((profile) => {
+        const data = normalizeProfileData(profileDataSchema.parse(profile.data))
+
+        return {
+        id: profile.id,
+        name: profile.name,
+        fullName: data.personal.fullName,
+        headline: data.personal.headline,
+        experienceCount: data.workExperience.length,
+        projectCount: data.selectedProjects.length,
+        resumeCount: profile._count.resumes,
+        updatedAt: profile.updatedAt.toISOString(),
+        }
+      }),
+    )
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.post('/api/profiles', async (request, response, next) => {
+  try {
+    const payload = profileCreateSchema.parse(request.body)
+    const empty = createEmptyProfileData()
+    const data: ProfileData = {
+      ...empty,
+      personal: { ...empty.personal, ...payload?.personal },
+    }
+    const name =
+      payload?.name?.trim() || data.personal.fullName.trim() || 'New Profile'
+
+    const profile = await prisma.profile.create({ data: { name, data } })
+    response.status(201).json(serializeProfile(profile))
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.get('/api/profiles/:id', async (request, response, next) => {
+  try {
+    const profile = await prisma.profile.findUnique({
+      where: { id: request.params.id },
+    })
+
+    if (!profile) {
+      throw createNotFound('Profile not found.')
+    }
+
+    response.json(serializeProfile(profile))
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.put('/api/profiles/:id', async (request, response, next) => {
+  try {
+    const payload = profileUpdateSchema.parse(request.body)
+    const profile = await prisma.profile.update({
+      where: { id: request.params.id },
+      data: {
+        name: payload.name,
+        data: normalizeProfileData(payload.data),
+      },
+    })
+
+    response.json(serializeProfile(profile))
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.delete('/api/profiles/:id', async (request, response, next) => {
+  try {
+    const profile = await prisma.profile.findUnique({
+      where: { id: request.params.id },
+      include: { resumes: true },
+    })
+
+    if (!profile) {
+      throw createNotFound('Profile not found.')
+    }
+
+    // Linked CVs become standalone: freeze their latest content first.
+    await prisma.$transaction([
+      ...profile.resumes.map((resume) =>
+        prisma.resume.update({
+          where: { id: resume.id },
+          data: {
+            data: resolveResume({ ...resume, profile }).data,
+            composition: Prisma.DbNull,
+            profileId: null,
+          },
+        }),
+      ),
+      prisma.profile.delete({ where: { id: profile.id } }),
+    ])
+
+    response.status(204).send()
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.get('/api/templates', async (_request, response, next) => {
+  try {
+    response.json(await listTemplates())
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.put('/api/templates/:key', async (request, response, next) => {
+  try {
+    const key = request.params.key
+    if (!(resumeTemplateKeys as string[]).includes(key)) {
+      throw createNotFound('Template not found.')
+    }
+
+    const payload = templateUpdateSchema.parse(request.body)
+    await prisma.templateSetting.upsert({
+      where: { key },
+      create: { key, ...payload },
+      update: payload,
+    })
+
+    response.json(await listTemplates())
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** Back to the built-in name and description. */
+app.delete('/api/templates/:key', async (request, response, next) => {
+  try {
+    await prisma.templateSetting.deleteMany({ where: { key: request.params.key } })
+    response.json(await listTemplates())
+  } catch (error) {
+    next(error)
+  }
+})
+
+async function listTemplates() {
+  const overrides = new Map(
+    (await prisma.templateSetting.findMany()).map((row) => [row.key, row]),
+  )
+
+  return resumeTemplates.map((template) => {
+    const override = overrides.get(template.key)
+    return {
+      key: template.key,
+      name: override?.name ?? template.label,
+      description: override?.description ?? template.description,
+      defaultName: template.label,
+      defaultDescription: template.description,
+      isCustomised: Boolean(override),
+    }
+  })
+}
 
 const currentFilePath = fileURLToPath(import.meta.url)
 const currentDir = path.dirname(currentFilePath)
@@ -591,6 +930,7 @@ function buildDocumentHtml(
           }
 
           body.pdf-render .classic-cv-page,
+          body.pdf-render .ats-cv-page,
           body.pdf-render .classic-cover-letter {
             width: 100% !important;
             max-width: 100% !important;
@@ -623,23 +963,70 @@ function normalizeResumeTags(tags: unknown) {
   return [...new Set(tags.map((tag) => String(tag).trim()).filter(Boolean))]
 }
 
-function serializeResume(resume: {
+type ResumeRow = {
   id: string
   title: string
   templateKey: string
   tags?: unknown
   data: unknown
+  profileId: string | null
+  composition: unknown
   createdAt: Date
   updatedAt: Date
-}) {
+  profile: { data: unknown } | null
+}
+
+/** Content of a CV: resolved from its profile when linked, else stored data. */
+function resolveResume(resume: Omit<ResumeRow, 'id' | 'title' | 'templateKey' | 'createdAt' | 'updatedAt'>): {
+  data: ResumeData
+  composition: ResumeComposition | null
+} {
+  if (resume.profile && resume.composition) {
+    const composition = normalizeComposition(compositionSchema.parse(resume.composition))
+    return {
+      composition,
+      data: resolveResumeData(
+        normalizeProfileData(profileDataSchema.parse(resume.profile.data)),
+        composition,
+      ),
+    }
+  }
+
+  return {
+    composition: null,
+    data: normalizeResumeData(resumeDataSchema.parse(resume.data)),
+  }
+}
+
+function serializeResume(resume: ResumeRow) {
+  const { data, composition } = resolveResume(resume)
+
   return {
     id: resume.id,
     title: resume.title,
     templateKey: resume.templateKey,
     tags: normalizeResumeTags(resume.tags),
-    data: normalizeResumeData(resumeDataSchema.parse(resume.data)),
+    data,
+    profileId: composition ? resume.profileId : null,
+    composition,
     createdAt: resume.createdAt.toISOString(),
     updatedAt: resume.updatedAt.toISOString(),
+  }
+}
+
+function serializeProfile(profile: {
+  id: string
+  name: string
+  data: unknown
+  createdAt: Date
+  updatedAt: Date
+}) {
+  return {
+    id: profile.id,
+    name: profile.name,
+    data: normalizeProfileData(profileDataSchema.parse(profile.data)),
+    createdAt: profile.createdAt.toISOString(),
+    updatedAt: profile.updatedAt.toISOString(),
   }
 }
 
@@ -661,6 +1048,12 @@ function serializeCoverLetter(coverLetter: {
     createdAt: coverLetter.createdAt.toISOString(),
     updatedAt: coverLetter.updatedAt.toISOString(),
   }
+}
+
+function createBadRequest(message: string) {
+  const error = new Error(message) as ErrorWithStatus
+  error.status = 400
+  return error
 }
 
 function createNotFound(message: string) {

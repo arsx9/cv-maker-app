@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { filterCoverLettersByQuery } from '../../lib/coverLetterSearch'
 import type { CoverLetterListItem } from '../../lib/documents'
+import { PageHeader } from '../shared/PageHeader'
 
 export function CoverLetterListPage() {
   const navigate = useNavigate()
@@ -73,17 +74,12 @@ export function CoverLetterListPage() {
 
   return (
     <section className="page-panel">
-      <div className="page-panel-header">
-        <div>
-          <p className="eyebrow">Cover Letters</p>
-          <h2 className="page-title">Saved cover letters</h2>
-          <p className="page-copy">
-            Create tailored letters, prefill sender details from a resume, and
-            export them as PDFs.
-          </p>
-        </div>
-
-        <button
+      <PageHeader
+        eyebrow="Cover letters"
+        title="Saved cover letters"
+        description="Tailored letters, prefilled from a CV, exported as PDF."
+        actions={
+          <button
           type="button"
           className="btn btn-primary"
           onClick={() => void handleCreateLetter()}
@@ -91,7 +87,8 @@ export function CoverLetterListPage() {
         >
           {isCreating ? 'Creating...' : 'Create Cover Letter'}
         </button>
-      </div>
+        }
+      />
 
       {error ? <div className="alert alert-danger">{error}</div> : null}
 
