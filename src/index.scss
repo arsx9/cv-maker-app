@@ -2912,6 +2912,8 @@ input[type='checkbox'] {
 .template-card-thumb {
   position: relative;
   display: block;
+  /* Buttons centre text by default; the mini CV must keep its own layout. */
+  text-align: left;
   padding: 10px;
   overflow: hidden;
   background: var(--ui-canvas);
