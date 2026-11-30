@@ -182,12 +182,24 @@ export type ResumeListItem = Pick<
   profileName: string | null
 }
 
+/** The parts of a cover letter's appearance the user chooses. */
+export type CoverLetterLook = {
+  accentColor: string
+  fontFamily: DocumentFontKey
+  /** The CV whose colour and font were copied; null once edited by hand. */
+  sourceResumeId: string | null
+}
+
 export type CoverLetterData = {
   senderName: string
+  /** Job title / headline shown under the name. */
+  senderTitle: string
   senderLocation: string
   senderPhone: string
   senderEmail: string
   senderLinks: ResumeLink[]
+  /** Colour and font; everything else in styleSettings is fixed. */
+  look: CoverLetterLook
   styleSettings: DocumentStyleSettings
   recipientName: string
   recipientTitle: string

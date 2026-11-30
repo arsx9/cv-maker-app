@@ -1,6 +1,7 @@
 import { bulletsToDescription } from './richTextMarkup'
 import type {
   CoverLetterData,
+  CoverLetterLook,
   ResumeEntry,
   ResumeEntryInput,
   ResumeSkillGroup,
@@ -45,7 +46,9 @@ type ResumeDataInput = Omit<
   tools: string[] | string
 }
 
-type CoverLetterDataInput = Omit<CoverLetterData, 'styleSettings'> & {
+type CoverLetterDataInput = Omit<CoverLetterData, 'styleSettings' | 'senderTitle' | 'look'> & {
+  senderTitle?: string
+  look?: Partial<CoverLetterLook>
   styleSettings?: PartialStyleSettings
 }
 
@@ -67,8 +70,14 @@ export const defaultResumeStyleSettings: DocumentStyleSettings = {
  * Cover letters use one fixed, ATS-friendly look: plain black Arial text and
  * generous margins. Only the page size is a user choice.
  */
+export const defaultCoverLetterLook: CoverLetterLook = {
+  accentColor: '#1f4e9c',
+  fontFamily: 'arial',
+  sourceResumeId: null,
+}
+
 export const defaultCoverLetterStyleSettings: DocumentStyleSettings = {
-  accentColor: '#1a1a1a',
+  accentColor: defaultCoverLetterLook.accentColor,
   fontFamily: 'arial',
   pageSize: 'a4',
   gutter: 0,
@@ -327,10 +336,12 @@ export const defaultResumeData: ResumeData = {
 export function createDefaultCoverLetterData(): CoverLetterData {
   return {
     senderName: defaultResumeData.personal.fullName,
+    senderTitle: defaultResumeData.personal.headline,
     senderLocation: defaultResumeData.personal.location,
     senderPhone: defaultResumeData.personal.phone,
     senderEmail: defaultResumeData.personal.email,
     senderLinks: defaultResumeData.personal.links,
+    look: { ...defaultCoverLetterLook },
     styleSettings: defaultCoverLetterStyleSettings,
     recipientName: 'Hiring Manager',
     recipientTitle: 'Engineering Team',
@@ -351,19 +362,48 @@ export function createDefaultCoverLetterData(): CoverLetterData {
 
 export const defaultCoverLetterData: CoverLetterData = createDefaultCoverLetterData()
 
-export function createCoverLetterFromResume(resume: ResumeData): CoverLetterData {
+/** Sender details (and look) of a letter, taken from a CV. */
+export function coverLetterSenderFromResume(
+  resume: ResumeData,
+): Pick<
+  CoverLetterData,
+  'senderName' | 'senderTitle' | 'senderLocation' | 'senderPhone' | 'senderEmail' | 'senderLinks' | 'signature'
+> {
   return {
-    ...createDefaultCoverLetterData(),
     senderName: resume.personal.fullName,
+    senderTitle: resume.personal.headline,
     senderLocation: resume.personal.location,
     senderPhone: resume.personal.phone,
     senderEmail: resume.personal.email,
     senderLinks: resume.personal.links,
+    signature: resume.personal.fullName,
+  }
+}
+
+/** The colour and font a CV uses, as a cover-letter look. */
+export function coverLetterLookFromResume(
+  resume: ResumeData,
+  resumeId: string | null = null,
+): CoverLetterLook {
+  return {
+    accentColor: resume.styleSettings.accentColor,
+    fontFamily: resume.styleSettings.fontFamily,
+    sourceResumeId: resumeId,
+  }
+}
+
+export function createCoverLetterFromResume(
+  resume: ResumeData,
+  resumeId: string | null = null,
+): CoverLetterData {
+  return {
+    ...createDefaultCoverLetterData(),
+    ...coverLetterSenderFromResume(resume),
+    look: coverLetterLookFromResume(resume, resumeId),
     styleSettings: {
       ...defaultCoverLetterStyleSettings,
       pageSize: resume.styleSettings.pageSize,
     },
-    signature: resume.personal.fullName,
   }
 }
 
@@ -480,12 +520,25 @@ export function normalizeResumeData(input: ResumeDataInput): ResumeData {
 export function normalizeCoverLetterData(
   input: CoverLetterDataInput,
 ): CoverLetterData {
+  // Letters saved before the look existed keep the clean default.
+  const look: CoverLetterLook = {
+    accentColor: /^#[0-9a-f]{6}$/i.test(input.look?.accentColor ?? '')
+      ? input.look!.accentColor!
+      : defaultCoverLetterLook.accentColor,
+    fontFamily: input.look?.fontFamily ?? defaultCoverLetterLook.fontFamily,
+    sourceResumeId: input.look?.sourceResumeId ?? null,
+  }
+
   return {
     ...input,
-    // Older letters stored their own fonts and colours; only the page size
-    // is kept now, everything else follows the single ATS layout.
+    senderTitle: input.senderTitle ?? '',
+    look,
+    // Margins and sizes are fixed by the template; colour and font come
+    // from the letter's look, page size from its own setting.
     styleSettings: {
       ...defaultCoverLetterStyleSettings,
+      accentColor: look.accentColor,
+      fontFamily: look.fontFamily,
       pageSize: input.styleSettings?.pageSize === 'letter' ? 'letter' : 'a4',
     },
   }

@@ -1,20 +1,27 @@
 import React from 'react'
-import { documentPageDimensions } from '../../lib/documents'
+import {
+  documentFontStacks,
+  documentPageDimensions,
+  getDocumentFontStylesheet,
+} from '../../lib/documents'
 import type { CoverLetterData } from '../../lib/documents'
 
 /**
- * The one cover-letter layout: a plain business letter in a single column.
- * Black Arial text, no colours, icons, tables or columns, and every line is
- * real text, so applicant tracking systems read it cleanly.
+ * The one cover-letter layout: a business letter in a single column with a
+ * name/title header and one coloured contact line. No photo, icons, tables,
+ * columns or background graphics, and every line is real text, so applicant
+ * tracking systems read it cleanly. Colour and font follow the letter's look.
  */
 export const atsCoverLetterStyles = `
 .ats-cover-letter {
+  --accent-color: #1f4e9c;
+  --page-font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
   --page-width: 8.27in;
   --page-height: 11.69in;
-  --page-padding-top: 0.85in;
-  --page-padding-right: 0.9in;
-  --page-padding-bottom: 0.85in;
-  --page-padding-left: 0.9in;
+  --page-padding-top: 0.75in;
+  --page-padding-right: 0.85in;
+  --page-padding-bottom: 0.75in;
+  --page-padding-left: 0.85in;
   width: var(--page-width);
   min-height: var(--page-height);
   margin: 0 auto;
@@ -24,10 +31,10 @@ export const atsCoverLetterStyles = `
     var(--page-padding-bottom)
     var(--page-padding-left);
   background: #fff;
-  color: #1a1a1a;
-  font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
+  color: #1f1f1f;
+  font-family: var(--page-font-family);
   font-size: 10.5pt;
-  line-height: 1.45;
+  line-height: 1.5;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
   border-radius: 8px;
 }
@@ -46,35 +53,49 @@ export const atsCoverLetterStyles = `
   text-decoration: none;
 }
 
-.ats-cover-letter .acl-name {
-  font-size: 18pt;
-  font-weight: 700;
-  line-height: 1.2;
+.ats-cover-letter .acl-header {
+  margin-bottom: 22pt;
 }
 
-.ats-cover-letter .acl-contact {
-  margin-top: 4pt;
-  font-size: 10pt;
+.ats-cover-letter .acl-name {
+  font-size: 21pt;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: #111;
+}
+
+.ats-cover-letter .acl-title {
+  margin-top: 3pt;
+  font-size: 11.5pt;
   color: #444;
 }
 
-.ats-cover-letter .acl-sep {
-  margin: 0 6px;
+.ats-cover-letter .acl-contact {
+  margin-top: 6pt;
+  font-size: 9.5pt;
+  color: var(--accent-color);
 }
 
-.ats-cover-letter .acl-rule {
-  height: 0;
-  margin: 10pt 0 14pt;
-  border: 0;
-  border-top: 1px solid #1a1a1a;
+.ats-cover-letter .acl-sep {
+  margin: 0 7px;
+  color: #b5b5b5;
 }
 
 .ats-cover-letter .acl-date {
   margin-bottom: 12pt;
+  color: #555;
 }
 
 .ats-cover-letter .acl-recipient {
-  margin-bottom: 12pt;
+  margin-bottom: 14pt;
+}
+
+.ats-cover-letter .acl-company {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #111;
 }
 
 .ats-cover-letter .acl-subject {
@@ -87,7 +108,7 @@ export const atsCoverLetterStyles = `
 }
 
 .ats-cover-letter .acl-paragraph {
-  margin-bottom: 8pt;
+  margin-bottom: 9pt;
   white-space: pre-line;
   orphans: 3;
   widows: 3;
@@ -99,8 +120,7 @@ export const atsCoverLetterStyles = `
 }
 
 .ats-cover-letter .acl-signature {
-  margin-top: 22pt;
-  font-weight: 700;
+  margin-top: 2pt;
 }
 
 @media print {
@@ -135,6 +155,8 @@ export function AtsCoverLetterPreview({
   const { styleSettings } = coverLetter
   const pageSize = documentPageDimensions[styleSettings.pageSize]
   const pageStyle = {
+    '--accent-color': styleSettings.accentColor,
+    '--page-font-family': documentFontStacks[styleSettings.fontFamily],
     '--page-width': `${pageSize.width}in`,
     '--page-height': `${pageSize.height}in`,
     '--page-padding-top': `${styleSettings.margins.top}in`,
@@ -142,6 +164,7 @@ export function AtsCoverLetterPreview({
     '--page-padding-bottom': `${styleSettings.margins.bottom}in`,
     '--page-padding-left': `${styleSettings.margins.left}in`,
   } as React.CSSProperties
+  const fontStylesheet = getDocumentFontStylesheet(styleSettings.fontFamily)
 
   const contactParts: React.ReactNode[] = []
   if (coverLetter.senderLocation) contactParts.push(coverLetter.senderLocation)
@@ -166,7 +189,6 @@ export function AtsCoverLetterPreview({
   const recipientLines = [
     coverLetter.recipientName,
     coverLetter.recipientTitle,
-    coverLetter.recipientCompany,
     ...coverLetter.recipientAddress.split('\n'),
   ]
     .map((line) => line.trim())
@@ -176,10 +198,12 @@ export function AtsCoverLetterPreview({
 
   return (
     <>
+      {fontStylesheet ? <link rel="stylesheet" href={fontStylesheet} /> : null}
       {includeStyles ? <style>{atsCoverLetterStyles}</style> : null}
       <main className="ats-cover-letter" style={pageStyle}>
-        <header>
+        <header className="acl-header">
           <h1 className="acl-name">{coverLetter.senderName}</h1>
+          {coverLetter.senderTitle ? <p className="acl-title">{coverLetter.senderTitle}</p> : null}
           {contactParts.length > 0 ? (
             <p className="acl-contact">
               {contactParts.map((part, index) => (
@@ -191,22 +215,21 @@ export function AtsCoverLetterPreview({
             </p>
           ) : null}
         </header>
-        <hr className="acl-rule" />
 
         {coverLetter.date ? <p className="acl-date">{coverLetter.date}</p> : null}
 
-        {recipientLines.length > 0 ? (
-          <p className="acl-recipient">
+        {coverLetter.recipientCompany || recipientLines.length > 0 ? (
+          <div className="acl-recipient">
+            {coverLetter.recipientCompany ? (
+              <p className="acl-company">{coverLetter.recipientCompany}</p>
+            ) : null}
             {recipientLines.map((line, index) => (
-              <React.Fragment key={index}>
-                {index > 0 ? <br /> : null}
-                {line}
-              </React.Fragment>
+              <p key={index}>{line}</p>
             ))}
-          </p>
+          </div>
         ) : null}
 
-        {coverLetter.subject ? <p className="acl-subject">Re: {coverLetter.subject}</p> : null}
+        {coverLetter.subject ? <p className="acl-subject">{coverLetter.subject}</p> : null}
         {coverLetter.greeting ? <p className="acl-greeting">{coverLetter.greeting}</p> : null}
 
         {paragraphs.map((paragraph, index) => (

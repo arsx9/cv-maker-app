@@ -228,6 +228,15 @@ const resumeCreateSchema = z
 
 const coverLetterDataSchema = z.object({
   senderName: z.string(),
+  senderTitle: z.string().optional(),
+  look: z
+    .object({
+      accentColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+      fontFamily: z.enum(['charter', 'inter', 'georgia', 'garamond', 'lato', 'arial']),
+      sourceResumeId: z.string().nullable(),
+    })
+    .partial()
+    .optional(),
   senderLocation: z.string(),
   senderPhone: z.string(),
   senderEmail: z.string(),
@@ -632,7 +641,7 @@ app.post('/api/cover-letters/from-resume/:resumeId', async (request, response, n
       data: {
         title: `${resume.title} Cover Letter`,
         linkedResumeId: resume.id,
-        data: createCoverLetterFromResume(resolveResume(resume).data),
+        data: createCoverLetterFromResume(resolveResume(resume).data, resume.id),
       },
     })
 

@@ -3057,3 +3057,59 @@ input[type='checkbox'] {
     grid-template-columns: 1fr;
   }
 }
+
+/* Cover letter editor extras */
+.fit-badge {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ui-success);
+  background: var(--ui-success-soft);
+  border-radius: 999px;
+}
+
+.fit-badge-over {
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
+
+.word-count {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--ui-muted);
+}
+
+.word-count-warn {
+  color: var(--ui-warning);
+}
+
+/* Cover letter paragraphs */
+.letter-paragraph {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.letter-paragraph-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ui-muted);
+}
+
+.cv-panel-header .word-count {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+
+.cv-source-row {
+  display: flex;
+  gap: 8px;
+}
+
+.cv-source-row .form-select {
+  flex: 1;
+}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Link } from 'react-router-dom'
 import { CopyIcon, DownloadIcon, FileTextIcon, TrashIcon } from './icons'
 import { saveStateLabel, type SaveState } from './useAutosave'
@@ -11,7 +11,7 @@ export type CvEditorTab = {
 }
 
 /**
- * Page frame shared by every CV editor, in the profile page's style:
+ * Page frame shared by the CV and cover-letter editors, in the profile page's style:
  * top bar, a header card with the editable title, tabs on the left with the
  * active tab's content, and the live preview on the right.
  */
@@ -34,7 +34,20 @@ export function CvEditorShell({
   children,
   previewTitle,
   preview,
+  documentNoun = 'CV',
+  icon = <FileTextIcon />,
+  extraActions,
+  previewBadge,
+  previewRef,
 }: {
+  /** "CV" or "letter": used in labels such as "Delete letter". */
+  documentNoun?: string
+  icon?: ReactNode
+  /** Buttons shown before Download PDF. */
+  extraActions?: ReactNode
+  /** Replaces the preview header's note, e.g. a "fits on one page" badge. */
+  previewBadge?: ReactNode
+  previewRef?: Ref<HTMLDivElement>
   backTo: string
   backLabel: string
   eyebrow: ReactNode
@@ -44,7 +57,8 @@ export function CvEditorShell({
   saveState: SaveState
   pdfUrl: string
   isBusy: boolean
-  onDuplicate: () => void
+  /** Omit to hide the duplicate button. */
+  onDuplicate?: () => void
   onDelete: () => void
   error: string | null
   tabs: CvEditorTab[]
@@ -62,7 +76,7 @@ export function CvEditorShell({
         backTo={backTo}
         backLabel={`Back to ${backLabel.toLowerCase()}`}
         eyebrow={<Link to={backTo}>{backLabel}</Link>}
-        title={title || 'Untitled CV'}
+        title={title || `Untitled ${documentNoun}`}
         actions={
           <span className={`save-pill save-pill-${saveState}`} role="status">
             {saveStateLabel(saveState)}
@@ -74,19 +88,20 @@ export function CvEditorShell({
 
       <header className="cv-hero">
         <span className="cv-hero-icon" aria-hidden="true">
-          <FileTextIcon />
+          {icon}
         </span>
         <div className="cv-hero-main">
           <p className="cv-hero-eyebrow">{eyebrow}</p>
           <input
             className="cv-hero-title"
             value={title}
-            aria-label="CV title"
+            aria-label={`${documentNoun} title`}
             onChange={(event) => onTitleChange(event.target.value)}
           />
           <p className="cv-hero-meta">{meta}</p>
         </div>
         <div className="cv-hero-actions">
+          {extraActions}
           <a
             className={`btn btn-primary${canDownload ? '' : ' disabled'}`}
             href={canDownload ? pdfUrl : undefined}
@@ -97,21 +112,23 @@ export function CvEditorShell({
           >
             <DownloadIcon /> Download PDF
           </a>
-          <button
-            type="button"
-            className="profile-icon-btn"
-            title="Duplicate CV"
-            aria-label="Duplicate CV"
-            disabled={isBusy}
-            onClick={onDuplicate}
-          >
-            <CopyIcon />
-          </button>
+          {onDuplicate ? (
+            <button
+              type="button"
+              className="profile-icon-btn"
+              title={`Duplicate ${documentNoun}`}
+              aria-label={`Duplicate ${documentNoun}`}
+              disabled={isBusy}
+              onClick={onDuplicate}
+            >
+              <CopyIcon />
+            </button>
+          ) : null}
           <button
             type="button"
             className="profile-icon-btn profile-icon-btn-danger"
-            title="Delete CV"
-            aria-label="Delete CV"
+            title={`Delete ${documentNoun}`}
+            aria-label={`Delete ${documentNoun}`}
             disabled={isBusy}
             onClick={onDelete}
           >
@@ -122,7 +139,7 @@ export function CvEditorShell({
 
       <div className="cv-editor-body">
         <div className="cv-editor-left">
-          <nav className="cv-tabs" aria-label="CV editor sections">
+          <nav className="cv-tabs" aria-label={`${documentNoun} editor sections`}>
             {tabs.map((tab) => (
               <button
                 type="button"
@@ -147,9 +164,11 @@ export function CvEditorShell({
                 <p className="eyebrow">Live preview</p>
                 <h3>{previewTitle}</h3>
               </div>
-              <p className="preview-copy">The PDF uses this exact layout.</p>
+              {previewBadge ?? <p className="preview-copy">The PDF uses this exact layout.</p>}
             </div>
-            <div className="preview-scroll">{preview}</div>
+            <div className="preview-scroll" ref={previewRef}>
+              {preview}
+            </div>
           </div>
         </div>
       </div>
