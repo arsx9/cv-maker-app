@@ -11,9 +11,9 @@ import type {
   CoverLetterRecord,
   ResumeListItem,
 } from '../../lib/documents'
-import { DocumentStyleEditor } from '../shared/DocumentStyleEditor'
+import { documentPageSizeOptions } from '../../lib/documents'
 import { TagInputEditor } from '../shared/TagInputEditor'
-import { ClassicCoverLetterPreview } from '../../templates/classicCv/ClassicCoverLetterPreview'
+import { AtsCoverLetterPreview } from '../../templates/coverLetter/AtsCoverLetterPreview'
 import { PageHeader } from '../shared/PageHeader'
 
 export function CoverLetterEditorPage() {
@@ -32,13 +32,14 @@ export function CoverLetterEditorPage() {
       return
     }
 
+    const letterId = id
     let ignore = false
 
     async function loadData() {
       try {
         setIsLoading(true)
         const [nextLetter, nextResumes] = await Promise.all([
-          api.getCoverLetter(id),
+          api.getCoverLetter(letterId),
           api.getResumes(),
         ])
 
@@ -176,13 +177,6 @@ export function CoverLetterEditorPage() {
         title={coverLetter.title}
         actions={
           <div className="toolbar-actions app-header-toolbar">
-          <button
-            type="button"
-            className="btn btn-outline-secondary"
-            onClick={() => navigate('/cover-letters')}
-          >
-            Back
-          </button>
           <a
             className="btn btn-outline-primary"
             href={getCoverLetterPdfUrl(coverLetter.id)}
@@ -256,6 +250,29 @@ export function CoverLetterEditorPage() {
               </label>
             </div>
 
+            <label className="field-block">
+              <span>Page size</span>
+              <select
+                className="form-select"
+                value={activeData.styleSettings.pageSize}
+                onChange={(event) =>
+                  updateDraft({
+                    ...activeData,
+                    styleSettings: {
+                      ...activeData.styleSettings,
+                      pageSize: event.target.value === 'letter' ? 'letter' : 'a4',
+                    },
+                  })
+                }
+              >
+                {documentPageSizeOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <TagInputEditor
               label="Cover Letter Tags"
               placeholder="e.g. Primary, WordPress, Remote"
@@ -271,16 +288,6 @@ export function CoverLetterEditorPage() {
             </p>
           </section>
 
-          <DocumentStyleEditor
-            title="Cover Letter Styling"
-            value={activeData.styleSettings}
-            onChange={(styleSettings) =>
-              updateDraft({
-                ...activeData,
-                styleSettings,
-              })
-            }
-          />
 
           <section className="editor-card">
             <h3>Sender</h3>
@@ -490,17 +497,14 @@ export function CoverLetterEditorPage() {
             <div className="preview-card-header">
               <div>
                 <p className="eyebrow">Live Preview</p>
-                <h3>Classic cover letter template</h3>
+                <h3>ATS cover letter</h3>
               </div>
               <p className="preview-copy">
-                Exported PDFs use this same printable layout.
+                Plain, single-column text that applicant tracking systems read cleanly.
               </p>
             </div>
             <div className="preview-scroll">
-              <ClassicCoverLetterPreview
-                coverLetter={activeData}
-                includeStyles
-              />
+              <AtsCoverLetterPreview coverLetter={activeData} includeStyles />
             </div>
           </div>
         </div>

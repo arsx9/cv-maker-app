@@ -624,10 +624,10 @@ a:hover {
 /* The CV / letter sheet floats on the canvas */
 .preview-scroll > .classic-cv-page,
 .preview-scroll > .ats-cv-page,
-.preview-scroll > .classic-cover-letter,
+.preview-scroll > .ats-cover-letter,
 .preview-scroll .classic-cv-page,
 .preview-scroll .ats-cv-page,
-.preview-scroll .classic-cover-letter {
+.preview-scroll .ats-cover-letter {
   border-radius: 4px !important;
   box-shadow: var(--ui-shadow-sheet) !important;
 }

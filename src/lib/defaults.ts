@@ -63,18 +63,27 @@ export const defaultResumeStyleSettings: DocumentStyleSettings = {
   typography: { ...defaultDocumentTypography },
 }
 
+/**
+ * Cover letters use one fixed, ATS-friendly look: plain black Arial text and
+ * generous margins. Only the page size is a user choice.
+ */
 export const defaultCoverLetterStyleSettings: DocumentStyleSettings = {
-  accentColor: '#2b5fb8',
-  fontFamily: 'georgia',
+  accentColor: '#1a1a1a',
+  fontFamily: 'arial',
   pageSize: 'a4',
-  gutter: 0.12,
+  gutter: 0,
   margins: {
-    top: 0.3,
-    right: 0.3,
-    bottom: 0.3,
-    left: 0.3,
+    top: 0.75,
+    right: 0.85,
+    bottom: 0.75,
+    left: 0.85,
   },
-  typography: { ...defaultDocumentTypography },
+  typography: {
+    ...defaultDocumentTypography,
+    nameSize: 18,
+    headerTextSize: 10,
+    bodySize: 10.5,
+  },
 }
 
 export const defaultResumeData: ResumeData = {
@@ -351,7 +360,8 @@ export function createCoverLetterFromResume(resume: ResumeData): CoverLetterData
     senderEmail: resume.personal.email,
     senderLinks: resume.personal.links,
     styleSettings: {
-      ...resume.styleSettings,
+      ...defaultCoverLetterStyleSettings,
+      pageSize: resume.styleSettings.pageSize,
     },
     signature: resume.personal.fullName,
   }
@@ -472,10 +482,12 @@ export function normalizeCoverLetterData(
 ): CoverLetterData {
   return {
     ...input,
-    styleSettings: normalizeStyleSettings(
-      input.styleSettings,
-      defaultCoverLetterStyleSettings,
-    ),
+    // Older letters stored their own fonts and colours; only the page size
+    // is kept now, everything else follows the single ATS layout.
+    styleSettings: {
+      ...defaultCoverLetterStyleSettings,
+      pageSize: input.styleSettings?.pageSize === 'letter' ? 'letter' : 'a4',
+    },
   }
 }
 

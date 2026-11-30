@@ -26,7 +26,10 @@ import type {
   ResumeComposition,
   ResumeData,
 } from '../../src/lib/documents'
-import { ClassicCoverLetterPreview, classicCoverLetterStyles } from '../../src/templates/classicCv/ClassicCoverLetterPreview'
+import {
+  AtsCoverLetterPreview,
+  atsCoverLetterStyles,
+} from '../../src/templates/coverLetter/AtsCoverLetterPreview'
 import {
   getResumeTemplate,
   resumeTemplateKeys,
@@ -597,8 +600,8 @@ app.get('/api/cover-letters/:id/pdf', async (request, response, next) => {
     const pdf = await renderPdf(
       buildDocumentHtml(
         `${coverLetter.title}.pdf`,
-        classicCoverLetterStyles,
-        <ClassicCoverLetterPreview coverLetter={coverLetterData} />,
+        atsCoverLetterStyles,
+        <AtsCoverLetterPreview coverLetter={coverLetterData} />,
         coverLetterData.styleSettings,
       ),
     )
@@ -931,7 +934,7 @@ function buildDocumentHtml(
 
           body.pdf-render .classic-cv-page,
           body.pdf-render .ats-cv-page,
-          body.pdf-render .classic-cover-letter {
+          body.pdf-render .ats-cover-letter {
             width: 100% !important;
             max-width: 100% !important;
             min-height: auto !important;
