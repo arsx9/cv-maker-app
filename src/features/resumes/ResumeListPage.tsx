@@ -7,6 +7,7 @@ import { IconButton } from '../shared/IconButton'
 import { CopyIcon, EditIcon, TrashIcon } from '../shared/icons'
 import { PageHeader } from '../shared/PageHeader'
 import { useTemplateInfo } from '../../lib/templateInfo'
+import { confirmDialog, toast } from '../shared/feedback'
 
 export function ResumeListPage() {
   const navigate = useNavigate()
@@ -101,7 +102,12 @@ export function ResumeListPage() {
   }
 
   async function handleDeleteResume(id: string, title: string) {
-    const confirmed = window.confirm(`Delete "${title}"?`)
+    const confirmed = await confirmDialog({
+      title: 'Delete this CV?',
+      message: `"${title}" will be removed permanently. This can't be undone.`,
+      confirmLabel: 'Delete CV',
+      tone: 'danger',
+    })
 
     if (!confirmed) {
       return
@@ -112,6 +118,7 @@ export function ResumeListPage() {
       setError(null)
       await api.deleteResume(id)
       setResumes((current) => current.filter((resume) => resume.id !== id))
+      toast.success(`"${title}" deleted.`)
     } catch (deleteError) {
       setError(
         deleteError instanceof Error ? deleteError.message : 'Failed to delete resume.',

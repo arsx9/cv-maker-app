@@ -1,7 +1,14 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../lib/api'
-import type { ProfileData, ProfileRecord, ResumeListItem } from '../../lib/documents'
+import type {
+  ProfileData,
+  ProfileListItem,
+  ProfileRecord,
+  ResumeListItem,
+} from '../../lib/documents'
+import { ImportFromProfileDialog } from './ImportFromProfileDialog'
+import { importSectionNames, type ImportableSection } from './profileImport'
 import { TrashIcon } from '../shared/icons'
 import { saveStateLabel, useAutosave } from '../shared/useAutosave'
 import {
@@ -20,6 +27,7 @@ import {
   type ProfileSectionKey,
 } from './profileUi'
 import { useTemplateInfo } from '../../lib/templateInfo'
+import { confirmDialog, toast } from '../shared/feedback'
 
 function BasicsForm({
   profile,
@@ -95,6 +103,8 @@ export function ProfileEditorPage() {
   const [isCreatingCv, setIsCreatingCv] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [otherProfiles, setOtherProfiles] = useState<ProfileListItem[]>([])
+  const [importSection, setImportSection] = useState<ImportableSection | null>(null)
   const { saveState, queue } = useAutosave<ProfileRecord>(
     (next) => api.updateProfile(next.id, { name: next.name, data: next.data }),
     setError,
@@ -110,14 +120,16 @@ export function ProfileEditorPage() {
 
     async function load() {
       try {
-        const [nextProfile, allResumes] = await Promise.all([
+        const [nextProfile, allResumes, allProfiles] = await Promise.all([
           api.getProfile(profileId),
           api.getResumes(),
+          api.getProfiles(),
         ])
 
         if (!ignore) {
           setProfile(nextProfile)
           setResumes(allResumes.filter((resume) => resume.profileId === profileId))
+          setOtherProfiles(allProfiles.filter((item) => item.id !== profileId))
         }
       } catch (loadError) {
         if (!ignore) {
@@ -172,17 +184,22 @@ export function ProfileEditorPage() {
   }
 
   async function handleDelete() {
-    const linkedNote =
-      resumes.length > 0
-        ? `\n\n${resumes.length} CV(s) built from it will keep their current content as standalone CVs.`
-        : ''
-
-    if (!window.confirm(`Delete profile "${current.name}"?${linkedNote}`)) {
+    const confirmed = await confirmDialog({
+      title: `Delete "${current.name}"?`,
+      message:
+        resumes.length > 0
+          ? `The profile is removed permanently. Its ${resumes.length} CV${resumes.length === 1 ? '' : 's'} keep their current content as standalone CVs.`
+          : "The profile is removed permanently. This can't be undone.",
+      confirmLabel: 'Delete profile',
+      tone: 'danger',
+    })
+    if (!confirmed) {
       return
     }
 
     try {
       await api.deleteProfile(current.id)
+      toast.success(`Profile "${current.name}" deleted.`)
       navigate('/profiles')
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'Failed to delete profile.')
@@ -311,6 +328,23 @@ export function ProfileEditorPage() {
         </nav>
 
         <div className="profile-content" key={section}>
+          {section !== 'cvs' ? (
+            <div className="profile-import-row">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary"
+                disabled={otherProfiles.length === 0}
+                title={
+                  otherProfiles.length === 0
+                    ? 'Create another profile first'
+                    : `Copy ${importSectionNames[section]} from another profile`
+                }
+                onClick={() => setImportSection(section)}
+              >
+                ⇣ Import from another profile
+              </button>
+            </div>
+          ) : null}
           {section === 'about' ? (
             <SummarySection summary={data.summary} onChange={(summary) => updateData({ summary })} />
           ) : null}
@@ -404,6 +438,22 @@ export function ProfileEditorPage() {
           ) : null}
         </div>
       </div>
+
+      {importSection ? (
+        <ImportFromProfileDialog
+          section={importSection}
+          target={data}
+          profiles={otherProfiles}
+          onClose={() => setImportSection(null)}
+          onImport={(patch, count) => {
+            updateData(patch)
+            toast.success(
+              `Imported ${count} ${count === 1 ? 'item' : 'items'} into ${importSectionNames[importSection]}.`,
+            )
+            setImportSection(null)
+          }}
+        />
+      ) : null}
     </section>
   )
 }

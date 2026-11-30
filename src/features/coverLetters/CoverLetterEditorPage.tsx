@@ -23,6 +23,7 @@ import { EnvelopeIcon } from '../shared/icons'
 import { LinksEditor } from '../shared/resumeEditors'
 import { TagInputEditor } from '../shared/TagInputEditor'
 import { useAutosave } from '../shared/useAutosave'
+import { confirmDialog, toast } from '../shared/feedback'
 
 const TYPING_DELAY = 800
 
@@ -112,7 +113,6 @@ function CoverLetterEditor({
   const [tab, setTab] = useState('letter')
   const [isBusy, setIsBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
   const [overflowLines, setOverflowLines] = useState(0)
   const previewRef = useRef<HTMLDivElement>(null)
   const { saveState, queue } = useAutosave<CoverLetterRecord>(
@@ -188,7 +188,7 @@ function CoverLetterEditor({
         linkedResumeId: resumeId,
         data: { ...data, ...coverLetterSenderFromResume(resume.data) },
       })
-      setNotice(`Sender details filled from "${resume.title}".`)
+      toast.success(`Sender details filled from "${resume.title}".`)
     } catch (fillError) {
       setError(fillError instanceof Error ? fillError.message : 'Could not load that CV.')
     }
@@ -202,7 +202,7 @@ function CoverLetterEditor({
     try {
       const resume = await api.getResume(resumeId)
       updateData({ look: coverLetterLookFromResume(resume.data, resumeId) })
-      setNotice(`Colour and font now match "${resume.title}".`)
+      toast.success(`Colour and font now match "${resume.title}".`)
     } catch (matchError) {
       setError(matchError instanceof Error ? matchError.message : 'Could not load that CV.')
     }
@@ -210,20 +210,27 @@ function CoverLetterEditor({
 
   async function handleCopyText() {
     if (await copyToClipboard(coverLetterToPlainText(data))) {
-      setNotice('Letter copied as plain text, ready to paste into an application form.')
+      toast.success('Letter copied as plain text, ready to paste into an application form.')
     } else {
       setError('Your browser blocked copying. Select the text in the preview and copy it instead.')
     }
   }
 
   async function handleDelete() {
-    if (!window.confirm('Delete this cover letter?')) {
+    const confirmed = await confirmDialog({
+      title: 'Delete this cover letter?',
+      message: `"${draft.title}" will be removed permanently. This can't be undone.`,
+      confirmLabel: 'Delete letter',
+      tone: 'danger',
+    })
+    if (!confirmed) {
       return
     }
 
     try {
       setIsBusy(true)
       await api.deleteCoverLetter(draft.id)
+      toast.success('Cover letter deleted.')
       navigate('/cover-letters')
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'Failed to delete cover letter.')
@@ -267,10 +274,7 @@ function CoverLetterEditor({
       }
       tabs={tabs}
       activeTab={tab}
-      onTabChange={(key) => {
-        setTab(key)
-        setNotice(null)
-      }}
+      onTabChange={setTab}
       previewTitle="ATS cover letter"
       previewBadge={
         <span className={`fit-badge${overflowLines > 0 ? ' fit-badge-over' : ''}`}>
@@ -282,8 +286,6 @@ function CoverLetterEditor({
       previewRef={previewRef}
       preview={<AtsCoverLetterPreview coverLetter={data} includeStyles />}
     >
-      {notice ? <div className="alert alert-success">{notice}</div> : null}
-
       {tab === 'letter' ? (
         <>
           <CvPanel title="Opening">

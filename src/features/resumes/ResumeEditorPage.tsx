@@ -21,6 +21,7 @@ import { TagInputEditor } from '../shared/TagInputEditor'
 import { useAutosave } from '../shared/useAutosave'
 import { ResumeComposer } from './ResumeComposer'
 import { useTemplateInfo } from '../../lib/templateInfo'
+import { confirmDialog, toast } from '../shared/feedback'
 
 const TYPING_DELAY = 800
 
@@ -165,13 +166,20 @@ function StandaloneResumeEditor({ resume }: { resume: ResumeRecord }) {
   }
 
   async function handleDelete() {
-    if (!window.confirm('Delete this CV?')) {
+    const confirmed = await confirmDialog({
+      title: 'Delete this CV?',
+      message: `"${draft.title}" will be removed permanently. This can't be undone.`,
+      confirmLabel: 'Delete CV',
+      tone: 'danger',
+    })
+    if (!confirmed) {
       return
     }
 
     try {
       setIsBusy(true)
       await api.deleteResume(draft.id)
+      toast.success('CV deleted.')
       navigate('/resumes')
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'Failed to delete CV.')

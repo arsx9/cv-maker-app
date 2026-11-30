@@ -21,6 +21,7 @@ import { SectionLayoutEditor, TemplatePicker } from '../shared/resumeEditors'
 import { TagInputEditor } from '../shared/TagInputEditor'
 import { useAutosave } from '../shared/useAutosave'
 import { useTemplateInfo } from '../../lib/templateInfo'
+import { confirmDialog, toast } from '../shared/feedback'
 
 type ComposerDraft = Pick<ResumeRecord, 'id' | 'title' | 'tags' | 'templateKey'> & {
   composition: ResumeComposition
@@ -265,13 +266,20 @@ export function ResumeComposer({ resume }: { resume: ResumeRecord }) {
   }
 
   async function handleDelete() {
-    if (!window.confirm('Delete this CV? The profile is not affected.')) {
+    const confirmed = await confirmDialog({
+      title: 'Delete this CV?',
+      message: `"${draft.title}" will be removed permanently. The profile it was built from is not affected.`,
+      confirmLabel: 'Delete CV',
+      tone: 'danger',
+    })
+    if (!confirmed) {
       return
     }
 
     try {
       setIsBusy(true)
       await api.deleteResume(draft.id)
+      toast.success('CV deleted.')
       navigate('/resumes')
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'Failed to delete CV.')

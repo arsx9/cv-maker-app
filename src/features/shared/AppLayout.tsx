@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { ChevronDownIcon, EnvelopeIcon, FileTextIcon, GridIcon, PersonIcon } from './icons'
+import { FeedbackHost } from './FeedbackHost'
 import { PageHeaderSlotContext } from './pageHeaderContext'
 
 const navItems: Array<{ to: string; label: string; icon: ReactNode }> = [
@@ -80,6 +81,8 @@ export function AppLayout() {
           </PageHeaderSlotContext.Provider>
         </div>
       </div>
+
+      <FeedbackHost />
     </div>
   )
 }

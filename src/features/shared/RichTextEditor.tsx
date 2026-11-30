@@ -5,6 +5,7 @@ import {
   isSafeHref,
   listMarkupToHtml,
 } from '../../lib/richTextMarkup'
+import { promptDialog } from './feedback'
 
 /* --------------------------- DOM → markup --------------------------------- */
 
@@ -222,26 +223,57 @@ export function RichTextEditor(props: RichTextEditorProps) {
       case 'list':
         document.execCommand('insertUnorderedList')
         break
-      case 'link': {
-        const url = window.prompt('Link URL (https://… or mailto:…)', 'https://')
-        if (url && isSafeHref(url)) {
-          const href = url.trim()
-          if (window.getSelection()?.isCollapsed) {
-            // Nothing selected: insert the URL itself as the link text.
-            const safe = href.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
-            document.execCommand('insertHTML', false, `<a href="${safe}">${safe}</a>`)
-          } else {
-            document.execCommand('createLink', false, href)
-          }
-        }
-        break
-      }
+      case 'link':
+        void addLink()
+        return
       case 'clear':
         document.execCommand('removeFormat')
         document.execCommand('unlink')
         break
     }
 
+    emit()
+  }
+
+  async function addLink() {
+    // The dialog takes focus, so remember the selection to restore after.
+    const selection = window.getSelection()
+    const editor = editorRef.current
+    const saved =
+      selection && selection.rangeCount > 0 && editor?.contains(selection.anchorNode)
+        ? selection.getRangeAt(0).cloneRange()
+        : null
+
+    const url = await promptDialog({
+      title: saved && !saved.collapsed ? 'Link the selected text' : 'Insert a link',
+      label: 'URL',
+      defaultValue: 'https://',
+      placeholder: 'https://example.com or mailto:you@example.com',
+      confirmLabel: 'Add link',
+      validate: (value) =>
+        /^(https?:\/\/[^\s/]+\.[^\s]+|mailto:[^\s@]+@[^\s@]+\.[^\s@]+)$/i.test(value.trim())
+          ? null
+          : 'Enter a full address, e.g. https://example.com or mailto:you@example.com',
+    })
+
+    if (!url || !editor) {
+      return
+    }
+
+    editor.focus()
+    if (saved) {
+      selection?.removeAllRanges()
+      selection?.addRange(saved)
+    }
+
+    const href = url.trim()
+    if (!saved || saved.collapsed) {
+      // Nothing selected: insert the URL itself as the link text.
+      const safe = href.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+      document.execCommand('insertHTML', false, `<a href="${safe}">${safe}</a>`)
+    } else {
+      document.execCommand('createLink', false, href)
+    }
     emit()
   }
 

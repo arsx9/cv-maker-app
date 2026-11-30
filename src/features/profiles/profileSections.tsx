@@ -11,6 +11,7 @@ import { RichTextBlock } from '../../lib/richText'
 import { EditIcon, TrashIcon } from '../shared/icons'
 import { RichTextEditor } from '../shared/RichTextEditor'
 import { TagInputEditor } from '../shared/TagInputEditor'
+import { confirmDialog } from '../shared/feedback'
 
 /* -------------------------------------------------------------------------- */
 /* Building blocks                                                            */
@@ -195,8 +196,14 @@ function ItemCardList<T extends { id: string }>({
     cancel()
   }
 
-  function remove(item: T) {
-    if (window.confirm(`Delete ${confirmDeleteLabel(item)}?`)) {
+  async function remove(item: T) {
+    const confirmed = await confirmDialog({
+      title: `Delete ${confirmDeleteLabel(item)}?`,
+      message: 'It is removed from this profile and from any CV built from it.',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    })
+    if (confirmed) {
       onChange(items.filter((current) => current.id !== item.id))
     }
   }
@@ -238,7 +245,7 @@ function ItemCardList<T extends { id: string }>({
                   count={items.length}
                   onMove={(from, to) => onChange(arrayMove(items, from, to))}
                   onEdit={() => startEdit(item)}
-                  onDelete={() => remove(item)}
+                  onDelete={() => void remove(item)}
                 />
               </div>
             ),
